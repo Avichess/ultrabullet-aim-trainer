@@ -13,9 +13,9 @@ A free browser drill for ultrabullet chess. Pieces appear on the board with thei
 - **Feel:** the same square hitboxes and drag threshold as the Lichess board, optional click-to-move, and two ways to handle a missed drag: the chess.com setting keeps the piece selected so you can click its target, and the Lichess setting lets go of it.
 - **Targets:** a filled square, a ring, a dot, or coordinates only (such as `f4`, or `Bf4` when several moves are on the board).
 - **Stats:** hits, mistakes, misclicks, skips, accuracy, average, fastest and slowest move, a breakdown for each piece, all-time stats, personal bests for each setup, and a history of recent tests.
-- **Account:** sign in with Lichess to show your profile and ratings, and link a chess.com account by username to show its ratings.
+- **Account:** sign in with Lichess to sync your stats across devices and show your ratings, and link a chess.com account by username to show its ratings.
 - **Looks:** light or dark mode, 20 piece sets, 5 boards including the Lichess wood board, 7 target colours, 7 cursor styles with an adjustable size, play as White, Black or both, and sounds.
-- **Private:** no tracking. The page only contacts Lichess or chess.com when you sign in or link an account, and your settings and stats stay in your own browser.
+- **Private:** no tracking. The page only contacts Lichess, chess.com or its stats server when you sign in or link an account. Without signing in, your settings and stats stay in your own browser.
 
 ## Controls
 
@@ -37,6 +37,10 @@ Download `index.html` and open it in any modern browser. Signing in and linking 
 To update the site later, upload the new `index.html` the same way.
 
 If you use a different repository name or host, change the three `https://avichess.github.io/ultrabullet-aim-trainer/` addresses near the top of `index.html`. They tell Discord, Reddit and X where to find the preview image.
+
+## Stats sync
+
+When you sign in with Lichess, the page sends your stats to a small [Cloudflare Worker](worker/sync.js) with a D1 database. The Worker asks Lichess who the sign-in belongs to and keeps one record per Lichess account: personal bests, the last 100 tests, each device's all-time totals and the linked chess.com username. It never stores your Lichess sign-in token. To change the Worker, edit `worker/sync.js` and paste it into the Worker's editor in the Cloudflare dashboard.
 
 ## Licence and credits
 

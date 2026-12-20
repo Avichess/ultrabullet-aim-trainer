@@ -553,7 +553,8 @@ const lifeAll = oldV < 6 ? {keep:readLife(stored.life, oldV), release:readLife(n
   : {keep:readLife(oldLife.keep, VERSION), release:readLife(oldLife.release, VERSION)};
 let life = lifeAll[S.dropRule];   // the bucket new moves are counted in
 let saveTimer = 0;
-function saveNow(){ clearTimeout(saveTimer); try { localStorage.setItem(KEY, JSON.stringify({v:VERSION, settings:S, best, life:lifeAll, history})); } catch (e) {} }
+let statsChanged = false, mergingSync = false;
+function saveNow(){ clearTimeout(saveTimer); if (!mergingSync) statsChanged = true; try { localStorage.setItem(KEY, JSON.stringify({v:VERSION, settings:S, best, life:lifeAll, history})); } catch (e) {} }
 function save(){ clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 250); }
 addEventListener('pagehide', saveNow);
 
@@ -1011,6 +1012,7 @@ function endRun(tEnd){
                 acc:o.acc, avg:o.avg, mis:run.mistakes, mc:run.misclicks, skip:run.skips, best:isBest});
   if (history.length > 100) history.splice(0, history.length - 100);
   saveNow();
+  syncSoon(1500);
   showResult(isBest);
   render();
 }
@@ -1068,7 +1070,7 @@ function renderStats(){
   const histWasShown = !$('#histView').hidden;
   $('#statsMain').hidden = hist; $('#histView').hidden = !hist;
   if (hist) { if (renderHistory() || !histWasShown) fitHistory(); return; }
-  const lv = lifeAll[lifeRule];
+  const lv = lifeShown(lifeRule);
   const by = scope === 'run' ? run.by : lv.by;
   const a = pf === 'all' ? merge(PIECES.map(t => by[t])) : by[pf];
   const recent = pf === 'all' ? (scope === 'run' ? run.recent : lv.recent) : by[pf].recent;
@@ -1199,9 +1201,10 @@ $('#ovType').addEventListener('click', e => { if (e.target.id === 'lifeSwap') { 
 armButton($('#resetLife'), 'Reset these all-time stats', 'Click again to reset them', () => {
   lifeAll[lifeRule] = readLife(null, VERSION);
   life = lifeAll[S.dropRule];
+  syncNoteReset(lifeRule);
   saveNow(); renderStats();
 });
-armButton($('#clearHist'), 'Clear test history', 'Click again to clear the history', () => { history.length = 0; saveNow(); renderStats(); });
+armButton($('#clearHist'), 'Clear test history', 'Click again to clear the history', () => { history.length = 0; syncNoteHistCleared(); saveNow(); renderStats(); });
 
 /* ---------- Input: same rules as Lichess's board (chessground) ----------
    Press on a piece's square to grab it; the drop square is the square under the pointer.
@@ -1595,9 +1598,10 @@ async function finishLichessSignIn(){
     const t = await r.json();
     A.lichess = {token:t.access_token, expires:Date.now() + (+t.expires_in || 0) * 1000};
     await refreshLichess(true);
-    if (A.lichess) setAcctMsg('');
+    if (A.lichess) { setAcctMsg(''); A.sync = blankSync(); }
   } catch (e) { setAcctMsg("Couldn't finish signing in to Lichess. Please try again."); }
   acctBusy = ''; saveAcct(); renderAccount();
+  if (canSync()) syncNow();
   return true;
 }
 async function refreshLichess(force){
@@ -1617,7 +1621,8 @@ async function refreshLichess(force){
 }
 async function lichessSignOut(){
   const L = A.lichess;
-  delete A.lichess; saveAcct(); renderAccount();
+  delete A.lichess; A.sync = blankSync(); syncState = '';
+  saveAcct(); renderStats(); renderAccount();
   if (L && L.token) fetch(`${LICHESS}/api/token`, {method:'DELETE', headers:{Authorization:'Bearer ' + L.token}}).catch(() => {});
 }
 async function connectChessCom(name){
@@ -1635,7 +1640,8 @@ async function connectChessCom(name){
       const rt = k => sj[k] && sj[k].last ? {r:sj[k].last.rating} : null;
       A.chesscom = {username:pj.username || u, url:pj.url || `https://www.chess.com/member/${u}`, title:pj.title || '',
         ratings:{Bullet:rt('chess_bullet'), Blitz:rt('chess_blitz'), Rapid:rt('chess_rapid')}, at:Date.now()};
-      saveAcct();
+      A.chesscomAt = Date.now();
+      saveAcct(); syncSoon(300);
     }
   } catch (e) { setAcctMsg("Couldn't reach chess.com. Please try again in a moment."); }
   acctBusy = ''; renderAccount();
@@ -1657,7 +1663,7 @@ function renderAccount(){
   if (!ONLINE) li += offline;
   else if (acctBusy === 'lichess') li += '<p>Signing in…</p>';
   else if (L) li += whoLine(L.user.username, L.user.url, L.user.title) + ratingChips(L.user.ratings) +
-    '<p>Signed in with Lichess. The trainer can only see your public profile.</p><div class="acc-row"><button class="btn small" type="button" id="liOut">Sign out</button></div>';
+    `<p id="syncLine">${esc(syncLine())}</p><div class="acc-row"><button class="btn small" type="button" id="syncBtn"${syncBusy ? ' disabled' : ''}>Sync now</button><button class="btn small" type="button" id="liOut">Sign out</button></div>`;
   else li += '<p>Sign in with your Lichess account. The trainer only gets your public profile, never your password.</p><div class="acc-row"><button class="btn primary" type="button" id="liIn">Sign in with Lichess</button></div>';
   $('#liSec').innerHTML = li;
   let cc = '<h3 id="ccHead">chess.com</h3>';
@@ -1678,7 +1684,8 @@ $('#acctDlg').addEventListener('click', e => {
   const id = e.target.closest('button') && e.target.closest('button').id;
   if (id === 'liIn') lichessSignIn();
   else if (id === 'liOut') lichessSignOut();
-  else if (id === 'ccOff') { delete A.chesscom; saveAcct(); setAcctMsg(''); renderAccount(); }
+  else if (id === 'syncBtn') syncNow();
+  else if (id === 'ccOff') { delete A.chesscom; A.chesscomAt = Date.now(); saveAcct(); setAcctMsg(''); renderAccount(); syncSoon(300); }
   else if (id === 'ccRefresh') connectChessCom(A.chesscom.username);
 });
 $('#acctDlg').addEventListener('submit', e => {
@@ -1686,6 +1693,137 @@ $('#acctDlg').addEventListener('submit', e => {
   e.preventDefault(); connectChessCom($('#ccName').value);
 });
 $('#acctDlg').addEventListener('close', () => setAcctMsg(''));
+
+
+/* ---------- Stats sync (for players signed in with Lichess) ---------- */
+// The Worker at SYNC_URL checks the Lichess token with Lichess and keeps one stats record per Lichess account.
+// Each browser keeps its own share of the all-time stats (so totals never count a move twice);
+// bests keep the better result, test histories are combined, and resets and clears carry a time so they stick everywhere.
+const SYNC_URL = 'https://ultrabullet-sync.avichess.workers.dev/v1/stats';
+const blankSync = () => ({at:0, others:{}, lifeReset:{}, histCleared:0});
+if (!A.device) A.device = b64url(crypto.getRandomValues(new Uint8Array(9)));
+A.sync = Object.assign(blankSync(), A.sync || {});
+let syncState = '', syncTimer = 0, syncBusy = false, syncAgain = false;
+const canSync = () => ONLINE && !!(A.lichess && A.lichess.token && A.lichess.user);
+function syncSoon(ms){ if (!canSync()) return; clearTimeout(syncTimer); syncTimer = setTimeout(syncNow, ms || 1500); }
+function syncNoteReset(rule){
+  A.sync.lifeReset[rule] = Date.now();
+  for (const e of Object.values(A.sync.others)) if (e.life) e.life[rule] = null;
+  saveAcct(); syncSoon(300);
+}
+function syncNoteHistCleared(){ A.sync.histCleared = Date.now(); saveAcct(); syncSoon(300); }
+function lifeShown(rule){
+  const own = lifeAll[rule];
+  const others = canSync() ? Object.values(A.sync.others).map(e => e.life && e.life[rule]).filter(Boolean) : [];
+  if (!others.length) return own;
+  const out = {by:{}, recent:own.recent};
+  for (const t of PIECES){
+    const a = blank();
+    for (const L of [own, ...others]){
+      const o = L.by[t];
+      for (const k of ['n','mis','mc','skip','sum','rs','rn','ds']) a[k] += o[k];
+      if (o.best != null && (a.best == null || o.best < a.best)) a.best = o.best;
+      if (o.worst != null && (a.worst == null || o.worst > a.worst)) a.worst = o.worst;
+    }
+    a.recent = own.by[t].recent;
+    out.by[t] = a;
+  }
+  return out;
+}
+const cleanCC = c => {
+  if (!c || typeof c !== 'object' || typeof c.username !== 'string' || !/^[\w-]{3,25}$/.test(c.username)) return undefined;
+  const r = {}, rs = c.ratings || {};
+  for (const k of ['Bullet','Blitz','Rapid']) r[k] = rs[k] && typeof rs[k].r === 'number' ? {r:rs[k].r} : null;
+  return {username:c.username, url:`https://www.chess.com/member/${c.username.toLowerCase()}`, title:typeof c.title === 'string' ? c.title.slice(0, 4) : '', ratings:r, at:+c.at || 0};
+};
+function mergeRemote(R){
+  const sy = A.sync;
+  // Test history: both sides combined, minus anything cleared on any device.
+  sy.histCleared = Math.max(sy.histCleared || 0, +R.histCleared || 0);
+  const all = [...history, ...(Array.isArray(R.history) ? R.history : [])]
+    .filter(h => h && typeof h === 'object' && typeof h.key === 'string' && +h.at > sy.histCleared);
+  all.sort((a, b) => a.at - b.at);
+  const seen = new Set(), merged = [];
+  for (const h of all){
+    const id = h.at + '|' + h.key;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    merged.push({...h, at:+h.at, base:String(h.base || ''), rule:RULES[h.rule] ? h.rule : 'keep'});
+  }
+  history.length = 0; history.push(...merged.slice(-100));
+  // Personal bests: most moves in a sprint, fastest time in a race.
+  for (const [k, v] of Object.entries(R.best && typeof R.best === 'object' ? R.best : {})){
+    if (!v || typeof v !== 'object') continue;
+    const b = best[k];
+    if (typeof v.hits === 'number' && (!b || !(b.hits >= v.hits))) best[k] = {hits:v.hits};
+    else if (typeof v.ms === 'number' && (!b || !(b.ms <= v.ms))) best[k] = {ms:v.ms};
+  }
+  // All-time stats reset on another device since this one last synced.
+  for (const rule of ['keep','release']){
+    const t = +(R.lifeReset && R.lifeReset[rule]) || 0;
+    if (t > (sy.lifeReset[rule] || 0)){
+      sy.lifeReset[rule] = t;
+      if ((sy.at || 0) < t) lifeAll[rule] = readLife(null, VERSION);
+    }
+  }
+  life = lifeAll[S.dropRule];
+  // The other devices' shares of the all-time stats.
+  sy.others = {};
+  for (const [dev, e] of Object.entries(R.devices && typeof R.devices === 'object' ? R.devices : {})){
+    if (dev === A.device || !e || typeof e !== 'object') continue;
+    const at = +e.at || 0, L = e.life || {}, lv = {};
+    for (const rule of ['keep','release']) lv[rule] = L[rule] && at > (sy.lifeReset[rule] || 0) ? readLife(L[rule], VERSION) : null;
+    sy.others[dev] = {at, life:lv};
+  }
+  // The linked chess.com account follows the most recent change.
+  if ((+R.chesscomAt || 0) > (A.chesscomAt || 0)){ A.chesscom = cleanCC(R.chesscom); A.chesscomAt = +R.chesscomAt; }
+}
+function syncBlob(){
+  const devices = {};
+  for (const [dev, e] of Object.entries(A.sync.others)) devices[dev] = {at:e.at, life:e.life};
+  devices[A.device] = {at:Date.now(), life:lifeAll};
+  return {v:1, best, history:history.slice(-100), histCleared:A.sync.histCleared, lifeReset:A.sync.lifeReset,
+    devices, chesscom:A.chesscom || null, chesscomAt:A.chesscomAt || 0};
+}
+async function syncNow(){
+  if (!canSync()) return;
+  if (syncBusy) { syncAgain = true; return; }
+  syncBusy = true; syncAgain = false; clearTimeout(syncTimer);
+  syncState = 'busy'; renderSyncLine();
+  const auth = {Authorization:'Bearer ' + A.lichess.token};
+  try {
+    const g = await fetch(SYNC_URL, {headers:auth, cache:'no-store'});
+    if (g.status === 401) throw new Error('auth');
+    if (!g.ok) throw new Error('get ' + g.status);
+    const remote = (await g.json()).data;
+    mergingSync = true;
+    if (remote && typeof remote === 'object') mergeRemote(remote);
+    statsChanged = false;
+    const p = await fetch(SYNC_URL, {method:'PUT', headers:{...auth, 'Content-Type':'application/json'}, body:JSON.stringify(syncBlob())});
+    if (p.status === 401) throw new Error('auth');
+    if (!p.ok) throw new Error('put ' + p.status);
+    A.sync.at = Date.now(); syncState = 'ok';
+  } catch (e) {
+    syncState = e.message === 'auth' ? 'auth' : 'error';
+  }
+  saveNow(); mergingSync = false; saveAcct();
+  syncBusy = false;
+  if (!run.started || run.over) render(); else renderStats();
+  renderAccount();
+  if (syncAgain) syncSoon(500);
+  else if (syncState === 'error') syncSoon(60000);
+}
+function syncLine(){
+  if (syncState === 'busy') return 'Syncing your stats…';
+  if (syncState === 'error') return "Couldn't sync just now. It will try again shortly.";
+  if (syncState === 'auth') return 'Lichess needs you to sign in again before your stats can sync.';
+  if (A.sync.at) return `Your stats sync across devices where you sign in. Last synced ${new Date(A.sync.at).toLocaleTimeString([], {hour:'numeric', minute:'2-digit'})}.`;
+  return 'Your stats sync across devices where you sign in.';
+}
+function renderSyncLine(){ const el = $('#syncLine'); if (el) el.textContent = syncLine(); }
+// Moves made outside timed runs (endless mode) are synced every couple of minutes, and when the page is hidden.
+setInterval(() => { if (canSync() && statsChanged && !syncBusy) syncNow(); }, 120000);
+addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && canSync() && statsChanged) syncNow(); });
 
 /* ---------- Start ---------- */
 if (!SETS.some(p => p.id === S.pieces)) S.pieces = 'cburnett';
@@ -1700,7 +1838,7 @@ const firstFit = !S.size;
 if (firstFit) S.size = fitSize();
 applySize(); applyModes(); applyAppearance(); buildSquares(); buildPieceUI(); restart(false); saveNow();
 renderAccount();
-if (ONLINE) finishLichessSignIn().then(done => { if (done) $('#acctDlg').showModal(); else if (A.lichess) refreshLichess(false).then(() => { saveAcct(); renderAccount(); }); });
+if (ONLINE) finishLichessSignIn().then(done => { if (done) $('#acctDlg').showModal(); else if (A.lichess) refreshLichess(false).then(() => { saveAcct(); renderAccount(); syncNow(); }); });
 // The header's height depends on the fonts, so a first-visit fit is redone once they have loaded.
 if (firstFit && document.fonts && document.fonts.load) {
   const fitted = S.size;
