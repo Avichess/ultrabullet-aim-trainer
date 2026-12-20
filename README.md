@@ -1,2 +1,46 @@
-# Ultrabullet-aim-trainer
-Aim trainer to help you get better at ultra 
+# Ultrabullet aim trainer
+
+A free browser drill for ultrabullet chess. Pieces appear on the board with their target squares marked, and you drag (or click) each one there as fast as you can.
+
+**Play it:** https://avichess.github.io/ultrabullet-aim-trainer/
+
+![Ultrabullet aim trainer: a knight being dragged to its highlighted target square](preview.png)
+
+## What it does
+
+- **Modes:** 15, 30 or 60 second sprints, a 25-move race, endless practice, or your own time (1 to 3600 seconds) or move count (1 to 999).
+- **Drills:** choose which pieces appear, have up to 5 colour-coded moves on the board at once, and make up to 5 moves in a row with the same piece.
+- **Feel:** the same square hitboxes and drag threshold as the Lichess board, optional click-to-move, and two ways to handle a missed drag: the chess.com setting keeps the piece selected so you can click its target, and the Lichess setting lets go of it.
+- **Targets:** a filled square, a ring, a dot, or coordinates only (such as `f4`, or `Bf4` when several moves are on the board).
+- **Stats:** hits, mistakes, misclicks, skips, accuracy, average, fastest and slowest move, a breakdown for each piece, all-time stats, personal bests for each setup, and a history of recent tests.
+- **Looks:** 20 piece sets, 5 boards including the Lichess wood board, 7 target colours, 7 cursor styles with an adjustable size, play as White, Black or both, and sounds.
+- **Private and offline:** one self-contained file with no tracking and no outside requests. Your settings and stats stay in your own browser.
+
+## Controls
+
+Drag a piece to its target, or click the piece and then the square.
+
+`R` restart · `S` skip · `Space` start or go again · `H` hide the panel
+
+## Play offline
+
+Download `index.html` and open it in any modern browser.
+
+## Put it online with GitHub Pages
+
+1. Create a **public** repository named `ultrabullet-aim-trainer`.
+2. Upload the files: on a new, empty repository click **uploading an existing file** (later, use **Add file → Upload files**). Drag in every file and the `licenses` folder, then click **Commit changes**.
+3. Open **Settings → Pages**. Under **Build and deployment**, set **Source** to **Deploy from a branch**, pick the `main` branch and the `/ (root)` folder, and click **Save**.
+4. After a minute or two the site is live at https://avichess.github.io/ultrabullet-aim-trainer/.
+
+To update the site later, upload the new `index.html` the same way.
+
+If you use a different repository name or host, change the three `https://avichess.github.io/ultrabullet-aim-trainer/` addresses near the top of `index.html`. They tell Discord, Reddit and X where to find the preview image.
+
+## Licence and credits
+
+The trainer's own code is released under the [MIT licence](LICENSE).
+
+`index.html` also contains third-party work that keeps its own licence: 20 piece sets and the wood board from the Lichess project, and the Barlow fonts. [CREDITS.md](CREDITS.md) lists every author and licence, and the `licenses` folder has the full texts. Ten of the piece sets may only be used non-commercially, so don't add ads or charge for access unless you remove them first.
+
+This project is not affiliated with or endorsed by chess.com or Lichess. Their names are used only to describe how the two missed-drag settings behave.
