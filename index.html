@@ -2143,8 +2143,12 @@ function closeReplay(){
   if (RP.recorder){ RP.recorder.cancelled = true; RP.recorder.stop(); }
 }
 // Video: the canvas is filmed in real time while it plays from the start at the chosen speed.
+// Inside Claude the file goes through the viewer's save prompt; elsewhere it is an ordinary download.
+const inClaude = !!(window.claude && typeof window.claude.use === 'function');
+let claudeDownloads = null;
+if (inClaude) Promise.resolve(window.claude.use('downloads')).then(ns => { claudeDownloads = ns; }).catch(() => {});
 function videoType(){
-  if (!window.MediaRecorder || !rpCanvas.captureStream) return '';
+  if (!window.MediaRecorder || !rpCanvas.captureStream || (inClaude && !claudeDownloads)) return '';
   return ['video/mp4;codecs=avc1', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm', 'video/mp4']
     .find(t => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) || '';
 }
@@ -2157,9 +2161,16 @@ function saveVideo(){
     RP.recorder = null;
     const btn = $('#rpSave'); btn.disabled = false; btn.textContent = 'Save video';
     if (mr.cancelled || !chunks.length) return;
-    const blob = new Blob(chunks, {type:type.split(';')[0]}), a = document.createElement('a');
+    const blob = new Blob(chunks, {type:type.split(';')[0]});
     const stamp = new Date(RP.r.at).toISOString().slice(0, 16).replace(/[-:T]/g, '');
-    a.href = URL.createObjectURL(blob); a.download = `ultrabullet-replay-${stamp}.${type.includes('mp4') ? 'mp4' : 'webm'}`;
+    const filename = `ultrabullet-replay-${stamp}.${type.includes('mp4') ? 'mp4' : 'webm'}`;
+    if (inClaude){
+      if (!claudeDownloads) return;
+      claudeDownloads.save({filename, data:blob}).catch(err => { if (err && err.code !== 'declined') btn.textContent = "Couldn't save the video"; });
+      return;
+    }
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = filename;
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 60000);
   };
