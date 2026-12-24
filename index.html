@@ -75,11 +75,21 @@ dialog.rpdlg{width:min(600px,calc(100vw - 24px));max-height:calc(100vh - 24px);p
 dialog.rpdlg::backdrop{background:rgb(0 0 0/.55)}
 .rp-sub{margin:4px 0 0;color:var(--mute);font-size:13px}
 .rp-body{display:grid;gap:10px;padding:6px 18px 18px}
-#rpCanvas{display:block;width:100%;max-height:calc(100vh - 230px);object-fit:contain;border-radius:8px;background:#1d1814}
+#rpCanvas{display:block;justify-self:center;width:min(100%,calc((100vh - 330px) * 720 / 784));min-width:min(100%,260px);aspect-ratio:720/784;border-radius:8px;background:#1d1814}
 .rp-ctl{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .rp-ctl input[type=range]{flex:1 1 160px;accent-color:var(--acc)}
-.rp-time{font-variant-numeric:tabular-nums;color:var(--mute);font-size:14px;min-width:92px;text-align:right}
+.rp-time{font-variant-numeric:tabular-nums;color:var(--mute);font-size:14px;min-width:104px;text-align:right}
 .rp-ctl .seg{flex:1 1 auto}
+.rp-ctl .btn[aria-pressed=false]{opacity:.62;text-decoration:line-through}
+.rp-share{display:flex;gap:8px;align-items:center}
+.rp-share[hidden],.rp-ctl [hidden]{display:none}
+.rp-share input{flex:1;min-width:0;min-height:32px;padding:0 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:500 13px/1 ui-monospace,Menlo,Consolas,monospace}
+.rp-msg{margin:0;font-size:13px;color:var(--mute)}
+.rp-msg:empty{display:none}
+.rp-msg .linkbtn{margin-left:6px;padding:0;border:0;background:none;color:var(--acc);font:inherit;font-weight:700;cursor:pointer;text-decoration:underline}
+.rp-keys{margin:0;font-size:12px;color:var(--mute)}
+.rp-keys kbd{font:600 11px/1 Barlow,system-ui,sans-serif;padding:2px 5px;border:1px solid var(--line);border-radius:4px}
+dialog.rpdlg.empty #rpCanvas,dialog.rpdlg.empty .rp-ctl,dialog.rpdlg.empty .rp-keys,dialog.rpdlg.empty .rp-share{display:none}
 .res-btns{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
 .rp-btn{justify-self:start;margin-top:4px;padding:4px 10px;border-radius:999px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:600 13px/1.2 Barlow,system-ui,sans-serif;cursor:pointer}
 .rp-btn:hover{border-color:var(--mute)}
@@ -303,8 +313,17 @@ select{width:100%;min-height:44px;font-size:16px;padding:0 8px;border-radius:10p
       </div>
       <div class="rp-ctl">
         <div class="seg" id="rpSpeed" role="group" aria-label="Playback speed"><button type="button" data-k="0.25">¼×</button><button type="button" data-k="0.5">½×</button><button type="button" data-k="1">1×</button><button type="button" data-k="2">2×</button></div>
+        <button class="btn small" id="rpTrail" type="button" aria-pressed="true">Trail</button>
         <button class="btn small" id="rpSave" type="button">Save video</button>
+        <button class="btn small" id="rpShare" type="button" hidden>Share link</button>
       </div>
+      <div class="rp-share" id="rpShareBox" hidden>
+        <input id="rpLink" type="text" readonly aria-label="Share link">
+        <button class="btn small" id="rpCopy" type="button">Copy</button>
+        <button class="btn small" id="rpUnshare" type="button">Delete link</button>
+      </div>
+      <p class="rp-msg" id="rpMsg" role="status"></p>
+      <p class="rp-keys"><kbd>Space</kbd> play/pause · <kbd>←</kbd> <kbd>→</kbd> 1 s · <kbd>,</kbd> <kbd>.</kbd> one frame</p>
     </div>
   </dialog>
 
@@ -513,7 +532,7 @@ const PLURAL = {k:'kings', q:'queens', r:'rooks', b:'bishops', n:'knights', p:'p
 const RULES = {keep:'chess.com setting', release:'Lichess setting'};
 const LEGACY_RULE = {lichess:'keep', chesscom:'release'};   // version 6 stored these behaviours under the opposite site names
 const CUSTOM = {time:{min:1, max:3600, unit:'seconds'}, moves:{min:1, max:999, unit:'moves'}};
-const DEFAULTS = {size:0, mode:'t30', side:'w', theme:'brown', accent:'cyan', style:'fill', pieces:'cburnett', cursor:'pointer', curSize:0, clockStart:'grab', coords:true, click:true, sound:true, appearance:'system', include:'kqrbnp', active:1, perPiece:1, dropRule:'keep', customKind:'time', customTime:45, customMoves:50};
+const DEFAULTS = {size:0, mode:'t30', side:'w', theme:'brown', accent:'cyan', style:'fill', pieces:'cburnett', cursor:'pointer', curSize:0, clockStart:'grab', coords:true, click:true, sound:true, appearance:'system', include:'kqrbnp', active:1, perPiece:1, dropRule:'keep', customKind:'time', customTime:45, customMoves:50, rpTrail:true};
 let stored = {};
 try { stored = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { stored = {}; }
 const oldV = stored.v || (stored.settings && stored.settings.v) || 1;
@@ -2071,7 +2090,7 @@ function drawReplay(){
   }
   // Cursor trail, clicks, the dragged piece and the cursor itself.
   if (cur){
-    let k = cur.k;
+    let k = S.rpTrail ? cur.k : 0;
     g.lineCap = 'round'; g.lineJoin = 'round';
     for (; k > 0 && T - r.pt[k - 1] < 260; k--){
       const a = 1 - (T - r.pt[k - 1]) / 260;
@@ -2108,7 +2127,7 @@ function drawReplay(){
   g.fillText(`${s.mi} mistake${s.mi === 1 ? '' : 's'} · ${s.mc} misclick${s.mc === 1 ? '' : 's'}`, RW / 2, RW + RHUD / 2);
   g.restore();
   // Controls.
-  $('#rpSeek').value = Math.round(T); $('#rpTime').textContent = `${(T / 1000).toFixed(1)} / ${(r.dur / 1000).toFixed(1)} s`;
+  $('#rpSeek').value = Math.round(T); $('#rpTime').textContent = `${(T / 1000).toFixed(2)} / ${(r.dur / 1000).toFixed(2)} s`;
   $('#rpPlay').textContent = RP.playing ? 'Pause' : (T >= r.dur ? 'Replay' : 'Play');
 }
 function rpFrame(now){
@@ -2130,7 +2149,10 @@ async function openReplay(r){
   if (!r){ return; }
   await prepReplay(r);
   RP.r = r; RP.T = 0;
-  $('#rpSub').textContent = `${r.label} · ${new Date(r.at).toLocaleString([], {dateStyle:'medium', timeStyle:'short'})}`;
+  $('#rpDlg').classList.remove('empty');
+  const when = new Date(r.at).toLocaleString([], {dateStyle:'medium', timeStyle:'short'});
+  $('#rpSub').textContent = r.shared ? `Shared by ${r.shared.by} · ${r.label} · ${when}` : `${r.label} · ${when}`;
+  rpMsg(''); renderShare(); renderTrail();
   $('#rpSeek').max = Math.round(r.dur);
   rpSpeed(RP.speed);
   $('#rpSave').hidden = !videoType();
@@ -2141,6 +2163,7 @@ async function openReplay(r){
 function closeReplay(){
   RP.playing = false; if (RP.raf) cancelAnimationFrame(RP.raf); RP.raf = 0;
   if (RP.recorder){ RP.recorder.cancelled = true; RP.recorder.stop(); }
+  if (new URLSearchParams(location.search).has('replay')) window.history.replaceState(null, '', location.pathname + location.hash);
 }
 // Video: the canvas is filmed in real time while it plays from the start at the chosen speed.
 // Inside Claude the file goes through the viewer's save prompt; elsewhere it is an ordinary download.
@@ -2193,7 +2216,142 @@ document.addEventListener('keydown', e => {
   const onControl = e.target.closest('button, input');
   if (e.key === ' ' && !onControl){ e.preventDefault(); rpPlay(!RP.playing); }
   else if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !e.target.closest('input')){ e.preventDefault(); rpSeek(RP.T + (e.key === 'ArrowLeft' ? -1000 : 1000)); }
+  else if ((e.key === ',' || e.key === '.') && !e.ctrlKey && !e.metaKey && !e.altKey && !e.target.closest('input[type=text]')){ e.preventDefault(); rpStep(e.key === '.' ? 1 : -1); }
 });
+// One frame = 1/60 s, the frame rate of saved videos. Stepping pauses and lands on the frame grid.
+const RP_FRAME = 1000 / 60;
+function rpStep(dir){
+  if (RP.playing) RP.playing = false;
+  rpSeek((Math.round(RP.T / RP_FRAME) + dir) * RP_FRAME);
+}
+function renderTrail(){ $('#rpTrail').setAttribute('aria-pressed', !!S.rpTrail); $('#rpTrail').title = S.rpTrail ? 'Hide the cursor trail' : 'Show the cursor trail'; }
+$('#rpTrail').addEventListener('click', () => { S.rpTrail = !S.rpTrail; save(); renderTrail(); if (RP.r) drawReplay(); });
+
+/* ---------- Share links ----------
+   A shared replay is stored by the same Worker that syncs stats (Lichess sign-in needed to share,
+   not to watch). The link is the website address with ?replay=ID. */
+const REPLAY_URL = SYNC_URL.replace(/\/stats$/, '/replays');
+const shareLink = id => `${WEBSITE}?replay=${id}`;
+function rpMsg(text, signIn){
+  const el = $('#rpMsg'); el.textContent = text || '';
+  if (signIn){ const b = document.createElement('button'); b.type = 'button'; b.className = 'linkbtn'; b.textContent = 'Sign in with Lichess'; b.addEventListener('click', lichessSignIn); el.append(b); }
+}
+function renderShare(){
+  const r = RP.r, online = ONLINE && !!r;
+  $('#rpShare').hidden = !online || !!r.shared || !!r.share;
+  $('#rpShare').disabled = false; $('#rpShare').textContent = 'Share link';
+  const id = r && (r.shared ? r.shared.id : r.share);
+  $('#rpShareBox').hidden = !online || !id;
+  $('#rpUnshare').hidden = !r || !!r.shared;
+  $('#rpCopy').textContent = 'Copy';
+  if (id) $('#rpLink').value = shareLink(id);
+}
+function packReplay(r){
+  const delta = a => { const o = new Array(a.length); let p = 0; for (let i = 0; i < a.length; i++){ o[i] = a[i] - p; p = a[i]; } return o; };
+  return {v:1, at:r.at, label:r.label, meta:r.meta, t0:r.t0, stop:r.stop, dur:r.dur, hits:r.hits, ms:r.ms,
+    pt:delta(r.pt), px:delta(r.px), py:delta(r.py), pb:Array.from(r.pb).join(''), snaps:r.snaps, fl:r.fl};
+}
+// Shared replays come from other people: everything is checked and rebuilt before use.
+function unpackReplay(o){
+  const num = (v, lo, hi) => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;
+  const int = (v, lo, hi) => num(v, lo, hi) && Math.round(v) === v;
+  const str = (v, n) => typeof v === 'string' && v.length <= n;
+  const color = v => str(v, 40) && /^[#\w(),.%\s-]+$/.test(v);
+  if (!o || typeof o !== 'object' || o.v !== 1) return null;
+  if (!num(o.dur, 1, 36e5) || !num(o.t0, 0, o.dur) || !num(o.at, 0, 1e14) || !str(o.label, 120)) return null;
+  if (o.stop != null && !num(o.stop, -1e5, 36e5)) return null;
+  const n = Array.isArray(o.pt) ? o.pt.length : -1;
+  if (n < 0 || n > REPLAY_MAX_SAMPLES || !Array.isArray(o.px) || !Array.isArray(o.py) || o.px.length !== n || o.py.length !== n || typeof o.pb !== 'string' || o.pb.length !== n || /[^01]/.test(o.pb)) return null;
+  const pt = new Int32Array(n), px = new Int16Array(n), py = new Int16Array(n), pb = new Uint8Array(n);
+  let t = 0, x = 0, y = 0;
+  for (let k = 0; k < n; k++){
+    if (!int(o.pt[k], -4e6, 4e6) || !int(o.px[k], -64000, 64000) || !int(o.py[k], -64000, 64000)) return null;
+    t += o.pt[k]; x += o.px[k]; y += o.py[k];
+    if (!int(t, -1e6, 4e6) || !int(x, -32000, 32000) || !int(y, -32000, 32000)) return null;
+    pt[k] = t; px[k] = x; py[k] = y; pb[k] = o.pb.charCodeAt(k) - 48;
+  }
+  const m = o.meta;
+  if (!m || typeof m !== 'object' || !color(m.lt) || !color(m.dk) || !color(m.acc) || !m.mode || typeof m.mode !== 'object') return null;
+  const meta = {wb:!!m.wb, lt:m.lt, dk:m.dk, wood:!!m.wood, style:['fill','ring','dot','coords'].includes(m.style) ? m.style : 'fill',
+    set:SETS.some(p => p.id === m.set) ? m.set : 'cburnett', tint:!!m.tint, labels:!!m.labels, acc:m.acc,
+    mode:{time:num(m.mode.time, 0, 36e3) ? m.mode.time : 0, count:int(m.mode.count, 0, 1e5) ? m.mode.count : 0}};
+  if (!Array.isArray(o.snaps) || !o.snaps.length || o.snaps.length > 100000) return null;
+  const snaps = [];
+  for (const q of o.snaps){
+    if (!q || typeof q !== 'object' || !num(q.t, 0, 36e5) || !Array.isArray(q.d) || q.d.length > 5) return null;
+    const d = [];
+    for (const e of q.d){
+      if (!Array.isArray(e) || !int(e[0], 0, 99) || !PIECES.includes(e[1]) || (e[2] !== 'w' && e[2] !== 'b') || !int(e[3], 0, 63) || !int(e[4], -1, 63) || !color(e[5]) || !str(e[6], 12)) return null;
+      d.push([e[0], e[1], e[2], e[3], e[4], e[5], e[6]]);
+    }
+    const g = Array.isArray(q.g) && int(q.g[0], 0, 99) ? [q.g[0], q.g[1] ? 1 : 0] : null;
+    const c = v => int(v, 0, 1e6) ? v : 0;
+    snaps.push({t:q.t, d, s:int(q.s, -1, 99) ? q.s : -1, g, h:c(q.h), mi:c(q.mi), mc:c(q.mc), sk:c(q.sk)});
+  }
+  if (!Array.isArray(o.fl) || o.fl.length > 100000) return null;
+  const fl = [];
+  for (const f of o.fl){ if (!Array.isArray(f) || !num(f[0], -1e4, 36e5) || !int(f[1], 0, 63)) return null; fl.push([f[0], f[1], f[2] ? 1 : 0]); }
+  return {v:1, at:o.at, label:o.label, meta, t0:o.t0, stop:o.stop == null ? null : o.stop, dur:o.dur, pt, px, py, pb, snaps, fl,
+    hits:int(o.hits, 0, 1e6) ? o.hits : 0, ms:num(o.ms, 0, 4e6) ? o.ms : null};
+}
+async function shareReplay(){
+  const r = RP.r; if (!r || r.shared || !ONLINE) return;
+  if (!canSync()){ rpMsg('Sign in with Lichess to make share links.', true); return; }
+  const btn = $('#rpShare'); btn.disabled = true; btn.textContent = 'Making link…'; rpMsg('');
+  try {
+    const body = JSON.stringify(packReplay(r));
+    if (body.length > 1e6) throw Object.assign(new Error(), {msg:'This replay is too long to share.'});
+    const p = await fetch(REPLAY_URL, {method:'POST', headers:{Authorization:'Bearer ' + A.lichess.token, 'Content-Type':'application/json'}, body});
+    const j = await p.json().catch(() => ({}));
+    if (p.status === 401) throw Object.assign(new Error(), {msg:'Your Lichess sign-in has expired.', signIn:true});
+    if (p.status === 429) throw Object.assign(new Error(), {msg:"You've shared the most replays allowed. Delete some links first."});
+    if (!p.ok || !/^[A-Za-z0-9]{6,16}$/.test(j.id || '')) throw new Error();
+    r.share = j.id;
+    rstore('readwrite', st => st.put(r, r.at)).catch(() => {});
+    if (RP.r !== r) return;
+    renderShare();
+    const copied = await copyLink();
+    rpMsg(copied ? 'Link copied. Anyone with it can watch this replay.' : 'Anyone with this link can watch this replay.');
+  } catch (e) {
+    if (RP.r === r){ renderShare(); rpMsg(e.msg || "Couldn't make a link. Check your connection and try again.", e.signIn); }
+  }
+}
+async function copyLink(){
+  try { await navigator.clipboard.writeText($('#rpLink').value); $('#rpCopy').textContent = 'Copied'; return true; }
+  catch (e) { $('#rpLink').select(); return false; }
+}
+async function unshareReplay(){
+  const r = RP.r; if (!r || !r.share || r.shared) return;
+  if (!canSync()){ rpMsg('Sign in with Lichess to delete this link.', true); return; }
+  try {
+    const p = await fetch(`${REPLAY_URL}/${r.share}`, {method:'DELETE', headers:{Authorization:'Bearer ' + A.lichess.token}});
+    if (p.status === 401){ rpMsg('Your Lichess sign-in has expired.', true); return; }
+    if (!p.ok && p.status !== 404) throw new Error();
+    delete r.share;
+    rstore('readwrite', st => st.put(r, r.at)).catch(() => {});
+    if (RP.r === r){ renderShare(); rpMsg('Link deleted. It no longer opens this replay.'); }
+  } catch (e) { if (RP.r === r) rpMsg("Couldn't delete the link. Check your connection and try again."); }
+}
+$('#rpShare').addEventListener('click', shareReplay);
+$('#rpCopy').addEventListener('click', copyLink);
+$('#rpLink').addEventListener('focus', e => e.target.select());
+armButton($('#rpUnshare'), 'Delete link', 'Click again to delete', unshareReplay);
+// Opening the site with ?replay=ID shows that replay.
+async function openSharedReplay(id){
+  $('#rpDlg').classList.add('empty'); $('#rpSub').textContent = 'Loading replay…'; rpMsg('');
+  if (!$('#rpDlg').open) $('#rpDlg').showModal();
+  try {
+    const p = await fetch(`${REPLAY_URL}/${id}`);
+    if (p.status === 404){ $('#rpSub').textContent = "This replay link doesn't exist or was deleted."; return; }
+    if (!p.ok) throw new Error();
+    const j = await p.json(), r = unpackReplay(j.data);
+    if (!r){ $('#rpSub').textContent = "This replay couldn't be read."; return; }
+    r.shared = {id, by:str40(j.username) || 'a player'};
+    if ($('#rpDlg').open) openReplay(r);
+  } catch (e) { $('#rpSub').textContent = "Couldn't load this replay. Check your connection and try again."; }
+}
+const str40 = v => typeof v === 'string' ? v.slice(0, 40) : '';
+
 $('#hist').addEventListener('click', async e => {
   const b = e.target.closest('.rp-btn'); if (!b) return;
   const r = await loadReplay(+b.dataset.at);
@@ -2213,6 +2371,7 @@ const firstFit = !S.size;
 if (firstFit) S.size = fitSize();
 applySize(); applyModes(); applyAppearance(); buildSquares(); buildPieceUI(); restart(false); saveNow();
 renderAccount();
+if (ONLINE){ const id = new URLSearchParams(location.search).get('replay'); if (id && /^[A-Za-z0-9]{6,16}$/.test(id)) openSharedReplay(id); }
 if (ONLINE) finishLichessSignIn().then(done => { if (done) $('#acctDlg').showModal(); else if (A.lichess) refreshLichess(false).then(() => { saveAcct(); renderAccount(); syncNow(); }); });
 // The header's height depends on the fonts, so a first-visit fit is redone once they have loaded.
 if (firstFit && document.fonts && document.fonts.load) {
@@ -2223,7 +2382,7 @@ if (firstFit && document.fonts && document.fonts.load) {
 }
 
 // Hook for automated checks (harmless in normal use).
-window.__ubaim = {legalMoves, movesFrom, between, newDrill, squareAt, DRILL, SETS, setPanel, setupKey, setupLabel,
+window.__ubaim = {replay:() => RP.r, unpackReplay, packReplay, legalMoves, movesFrom, between, newDrill, squareAt, DRILL, SETS, setPanel, setupKey, setupLabel,
   state:() => ({drills:live(), run, sel, life, lifeAll, S, dragged, best, history})};
 }
 </script>

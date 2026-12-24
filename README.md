@@ -13,10 +13,10 @@ A free browser drill for ultrabullet chess. Pieces appear on the board with thei
 - **Feel:** the same square hitboxes and drag threshold as the Lichess board, optional click-to-move, and two ways to handle a missed drag: the chess.com setting keeps the piece selected so you can click its target, and the Lichess setting lets go of it.
 - **Targets:** a filled square, a ring, a dot, or coordinates only (such as `f4`, or `Bf4` when several moves are on the board).
 - **Stats:** hits, mistakes, misclicks, skips, accuracy, average, fastest and slowest move, a breakdown for each piece, all-time stats, personal bests for each setup, and a history of recent tests.
-- **Replays:** watch any recent sprint or race again, with your cursor's path, every grab, drop and misclick, at ¼× to 2× speed, and save it as a video. Replays of your 30 most recent runs are kept in your browser.
+- **Replays:** watch any recent sprint or race again, with your cursor's path, every grab, drop and misclick, at ¼× to 2× speed or frame by frame (with or without the cursor trail), and save it as a video. Replays of your 30 most recent runs are kept in your browser. Signed in with Lichess, you can share a replay as a link that anyone can open.
 - **Account:** sign in with Lichess to sync your stats across devices and show your ratings, and link a chess.com account by username to show its ratings.
 - **Looks:** light or dark mode, 20 piece sets, 5 boards including the Lichess wood board, 7 target colours, 7 cursor styles with an adjustable size, play as White, Black or both, and sounds.
-- **Private:** no tracking. The page only contacts Lichess, chess.com or its stats server when you sign in or link an account. Without signing in, your settings and stats stay in your own browser.
+- **Private:** no tracking. The page only contacts Lichess, chess.com or its stats server when you sign in, link an account, or share or open a replay link. Without signing in, your settings and stats stay in your own browser.
 
 ## Controls
 
@@ -41,7 +41,9 @@ If you use a different repository name or host, change the three `https://aviche
 
 ## Stats sync
 
-When you sign in with Lichess, the page sends your stats to a small [Cloudflare Worker](worker/sync.js) with a D1 database. The Worker asks Lichess who the sign-in belongs to and keeps one record per Lichess account: personal bests, the last 100 tests, each device's all-time totals and the linked chess.com username. It never stores your Lichess sign-in token. To change the Worker, edit `worker/sync.js` and paste it into the Worker's editor in the Cloudflare dashboard.
+When you sign in with Lichess, the page sends your stats to a small [Cloudflare Worker](worker/sync.js) with a D1 database. The Worker asks Lichess who the sign-in belongs to and keeps one record per Lichess account: personal bests, the last 100 tests, each device's all-time totals and the linked chess.com username. It never stores your Lichess sign-in token.
+
+Shared replays are stored by the same Worker. Anyone with a replay's link can watch it, and the player who shared it can delete the link from the replay player. To change the Worker, edit `worker/sync.js` and paste it into the Worker's editor in the Cloudflare dashboard.
 
 ## Licence and credits
 
