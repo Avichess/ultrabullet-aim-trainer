@@ -13,6 +13,7 @@ A free browser drill for ultrabullet chess. Pieces appear on the board with thei
 - **Feel:** the same square hitboxes and drag threshold as the Lichess board, optional click-to-move, and two ways to handle a missed drag: the chess.com setting keeps the piece selected so you can click its target, and the Lichess setting lets go of it.
 - **Targets:** a filled square, a ring, a dot, or coordinates only (such as `f4`, or `Bf4` when several moves are on the board).
 - **Stats:** hits, mistakes, misclicks, skips, accuracy, average, fastest and slowest move, a breakdown for each piece, all-time stats, personal bests for each setup, and a history of recent tests.
+- **Replays:** watch any recent sprint or race again, with your cursor's path, every grab, drop and misclick, at ¼× to 2× speed, and save it as a video. Replays of your 30 most recent runs are kept in your browser.
 - **Account:** sign in with Lichess to sync your stats across devices and show your ratings, and link a chess.com account by username to show its ratings.
 - **Looks:** light or dark mode, 20 piece sets, 5 boards including the Lichess wood board, 7 target colours, 7 cursor styles with an adjustable size, play as White, Black or both, and sounds.
 - **Private:** no tracking. The page only contacts Lichess, chess.com or its stats server when you sign in or link an account. Without signing in, your settings and stats stay in your own browser.
